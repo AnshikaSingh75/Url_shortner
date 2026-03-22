@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>snip — url shortener</title>
+  <link rel="icon" href="/favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0e0e0f;
+      --surface:  #17171a;
+      --border:   #2a2a2e;
+      --border-hi:#3e3e45;
+      --text:     #e8e8ea;
+      --muted:    #6b6b72;
+      --accent:   #c8f064;
+      --accent-dk:#9bbf42;
+      --danger:   #ff6b6b;
+      --radius:   10px;
+      --mono:     'DM Mono', monospace;
+      --sans:     'DM Sans', sans-serif;
+    }
+
+    html, body {
+      height: 100%;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-weight: 300;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 24px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Subtle grid background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px);
+      background-size: 48px 48px;
+      opacity: 0.35;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .wrap {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 560px;
+      animation: rise 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(18px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Header */
+    header {
+      margin-bottom: 40px;
+      animation: rise 0.5s 0.05s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    .logo {
+      font-family: var(--mono);
+      font-size: 26px;
+      font-weight: 500;
+      letter-spacing: -0.5px;
+      color: var(--text);
+    }
+
+    .logo span {
+      color: var(--accent);
+    }
+
+    .tagline {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 4px;
+      font-family: var(--mono);
+      font-weight: 300;
+    }
+
+    /* Card */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px;
+      animation: rise 0.5s 0.1s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    /* Input row */
+    .input-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    .url-input {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 13px 16px;
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 300;
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.15s;
+      min-width: 0;
+    }
+
+    .url-input::placeholder { color: var(--muted); }
+
+    .url-input:focus {
+      border-color: var(--border-hi);
+    }
+
+    .btn-shorten {
+      background: var(--accent);
+      color: #0e0e0f;
+      border: none;
+      border-radius: var(--radius);
+      padding: 13px 22px;
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s, transform 0.1s;
+      flex-shrink: 0;
+    }
+
+    .btn-shorten:hover  { background: var(--accent-dk); }
+    .btn-shorten:active { transform: scale(0.97); }
+
+    .btn-shorten:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* Loading spinner inside button */
+    .btn-shorten .spinner {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border: 2px solid #0e0e0f;
+      border-top-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Error message */
+    .error-msg {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--danger);
+      margin-top: 12px;
+      padding: 10px 14px;
+      background: rgba(255, 107, 107, 0.08);
+      border: 1px solid rgba(255, 107, 107, 0.2);
+      border-radius: var(--radius);
+      display: none;
+    }
+
+    .error-msg.visible { display: block; animation: rise 0.2s ease both; }
+
+    /* Result box */
+    .result {
+      margin-top: 20px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      display: none;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .result.visible {
+      display: flex;
+      animation: rise 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    .result-link {
+      flex: 1;
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--accent);
+      text-decoration: none;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    .result-link:hover { text-decoration: underline; }
+
+    .btn-copy {
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 14px;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--muted);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 0.15s, color 0.15s, background 0.15s;
+      flex-shrink: 0;
+    }
+
+    .btn-copy:hover {
+      border-color: var(--border-hi);
+      color: var(--text);
+    }
+
+    .btn-copy.copied {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(200, 240, 100, 0.07);
+    }
+
+    /* Stats strip */
+    .stats-strip {
+      display: none;
+      margin-top: 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      padding-left: 2px;
+    }
+
+    .stats-strip.visible { display: flex; gap: 16px; }
+
+    .stats-strip span { display: flex; align-items: center; gap: 5px; }
+
+    /* Footer */
+    footer {
+      margin-top: 28px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+      animation: rise 0.5s 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="wrap">
+    <header>
+      <div class="logo">snip<span>.</span></div>
+      <div class="tagline">// paste long. get short.</div>
+    </header>
+
+    <div class="card">
+      <div class="input-row">
+        <input
+          id="urlInput"
+          class="url-input"
+          type="url"
+          placeholder="https://your-very-long-url.com/goes/here"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button id="shortenBtn" class="btn-shorten">Shorten</button>
+      </div>
+
+      <div id="errorMsg" class="error-msg"></div>
+
+      <div id="result" class="result">
+        <a id="resultLink" class="result-link" href="#" target="_blank" rel="noopener"></a>
+        <button id="copyBtn" class="btn-copy">copy</button>
+      </div>
+
+      <div id="statsStrip" class="stats-strip">
+        <span id="statClicks"></span>
+        <span id="statCreated"></span>
+      </div>
+    </div>
+
+    <footer>self-hosted · open source · no tracking</footer>
+  </div>
+
+  <script>
+  const API_BASE = '/api/urls';
+
+  const urlInput    = document.getElementById('urlInput');
+  const shortenBtn  = document.getElementById('shortenBtn');
+  const errorMsg    = document.getElementById('errorMsg');
+  const result      = document.getElementById('result');
+  const resultLink  = document.getElementById('resultLink');
+  const copyBtn     = document.getElementById('copyBtn');
+  const statsStrip  = document.getElementById('statsStrip');
+  const statClicks  = document.getElementById('statClicks');
+  const statCreated = document.getElementById('statCreated');
+
+  let currentShortCode = null;
+
+  shortenBtn.addEventListener('click', handleShorten);
+  urlInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') handleShorten();
+  });
+
+  copyBtn.addEventListener('click', () => {
+    navigator.clipboard.writeText(resultLink.href).then(() => {
+      copyBtn.textContent = 'copied!';
+      copyBtn.classList.add('copied');
+      setTimeout(() => {
+        copyBtn.textContent = 'copy';
+        copyBtn.classList.remove('copied');
+      }, 2000);
+    });
+  });
+
+  async function handleShorten() {
+    const originalUrl = urlInput.value.trim();
+
+    clearState();
+
+    if (!originalUrl) {
+      showError('Please enter a URL first.');
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const res = await fetch(`${API_BASE}/shorten`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ originalUrl }),
+      });
+
+      const json = await res.json();
+
+      if (!res.ok) {
+        showError(json.message || 'Something went wrong. Please try again.');
+        return;
+      }
+
+      currentShortCode = json.data.shortCode;
+      showResult(json.data);
+    } catch {
+      showError('Could not reach the server. Is it running?');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function showResult(data) {
+    resultLink.href = data.shortUrl;
+    resultLink.textContent = data.shortUrl;
+    result.classList.add('visible');
+
+    statClicks.innerHTML = `↗ <span id="clickCountValue">${data.clickCount}</span> clicks`;
+    statCreated.textContent = `· created ${formatDate(data.createdAt)}`;
+
+    if (!document.getElementById('refreshStatsBtn')) {
+      const refreshBtn = document.createElement('button');
+      refreshBtn.id = 'refreshStatsBtn';
+      refreshBtn.className = 'btn-copy';
+      refreshBtn.textContent = 'refresh stats';
+      refreshBtn.style.marginLeft = '8px';
+      refreshBtn.addEventListener('click', fetchLatestStats);
+      statsStrip.appendChild(refreshBtn);
+    }
+
+    statsStrip.classList.add('visible');
+  }
+
+  async function fetchLatestStats() {
+    if (!currentShortCode) return;
+
+    const refreshBtn = document.getElementById('refreshStatsBtn');
+
+    try {
+      if (refreshBtn) {
+        refreshBtn.disabled = true;
+        refreshBtn.textContent = 'refreshing...';
+      }
+
+      const res = await fetch(`${API_BASE}/${currentShortCode}/stats`);
+      const json = await res.json();
+
+      if (!res.ok) {
+        showError(json.message || 'Failed to fetch latest stats.');
+        return;
+      }
+
+      const clickCountValue = document.getElementById('clickCountValue');
+      if (clickCountValue) {
+        clickCountValue.textContent = json.data.clickCount;
+      }
+
+      statCreated.textContent = `· created ${formatDate(json.data.createdAt)}`;
+    } catch {
+      showError('Failed to fetch latest stats.');
+    } finally {
+      if (refreshBtn) {
+        refreshBtn.disabled = false;
+        refreshBtn.textContent = 'refresh stats';
+      }
+    }
+  }
+
+  function showError(msg) {
+    errorMsg.textContent = `⚠ ${msg}`;
+    errorMsg.classList.add('visible');
+  }
+
+  function clearState() {
+    currentShortCode = null;
+    errorMsg.classList.remove('visible');
+    result.classList.remove('visible');
+    statsStrip.classList.remove('visible');
+    statClicks.textContent = '';
+    statCreated.textContent = '';
+    const existingRefreshBtn = document.getElementById('refreshStatsBtn');
+    if (existingRefreshBtn) existingRefreshBtn.remove();
+    copyBtn.textContent = 'copy';
+    copyBtn.classList.remove('copied');
+  }
+
+  function setLoading(loading) {
+    shortenBtn.disabled = loading;
+    shortenBtn.innerHTML = loading
+      ? '<span class="spinner"></span>shortening…'
+      : 'Shorten';
+  }
+
+  function formatDate(iso) {
+    const d = new Date(iso);
+    return d.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric'
+    });
+  }
+</script>
+
+</body>
+</html>
